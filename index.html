@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Калькулятор рефинансирования кредитов</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js для интерактивного графика -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Шрифт Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff',
+              100: '#dbeafe',
+              500: '#2563eb',
+              600: '#1d4ed8',
+              700: '#1e40af',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    /* Плавные тени и скругления */
+    .card {
+      background: #ffffff;
+      border-radius: 1.25rem;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.04), 0 1px 2px -1px rgba(15, 23, 42, 0.02);
+    }
+    /* Стилизация полей ввода */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 0.4;
+    }
+    /* Тумблер (toggle switch) */
+    .toggle-checkbox:checked {
+      right: 0;
+      border-color: #2563eb;
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #2563eb;
+    }
+    .chart-container {
+      position: relative;
+      height: 320px;
+      width: 100%;
+    }
+    @media (max-width: 640px) {
+      .chart-container {
+        height: 260px;
+      }
+    }
+  </style>
+</head>
+<body class="antialiased min-h-screen flex flex-col">
+
+  <!-- Верхняя панель -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">Калькулятор рефинансирования</h1>
+          <p class="text-xs text-slate-500 hidden sm:block">Сравнение нескольких кредитов и кредитной карты с новым предложением банка</p>
+        </div>
+      </div>
+
+      <button id="resetBtn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+        </svg>
+        <span>Сбросить пример</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Основной контент -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 flex-1 w-full">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- Левая колонка: Ввод данных (7/12 на десктопе) -->
+      <div class="lg:col-span-6 xl:col-span-5 space-y-6">
+
+        <!-- 1. Блок текущих кредитов -->
+        <section class="card p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">1. Текущие кредиты</h2>
+              <p class="text-xs text-slate-500 mt-0.5">Потребительские, автокредиты и другие с фиксированным сроком</p>
+            </div>
+            <span id="loansCountBadge" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">2 шт.</span>
+          </div>
+
+          <!-- Контейнер динамического списка кредитов -->
+          <div id="loansList" class="space-y-3"></div>
+
+          <!-- Кнопка добавления кредита -->
+          <button id="addLoanBtn" type="button" class="mt-4 w-full py-2.5 px-4 rounded-xl border-2 border-dashed border-blue-200 hover:border-blue-400 bg-blue-50/50 hover:bg-blue-50 text-blue-700 font-semibold text-sm flex items-center justify-center gap-2 transition-all cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+            </svg>
+            Добавить кредит
+          </button>
+        </section>
+
+        <!-- 2. Блок кредитной карты -->
+        <section class="card p-5 sm:p-6">
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">2. Кредитная карта</h2>
+              <p class="text-xs text-slate-500 mt-0.5">У кредитки нет фиксированного срока — выберите режим расчёта</p>
+            </div>
+            <!-- Тумблер включения кредитки -->
+            <label class="relative inline-flex items-center cursor-pointer">
+              <input id="cardEnabled" type="checkbox" class="sr-only peer" checked>
+              <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+            </label>
+          </div>
+
+          <div id="cardFields" class="space-y-4 transition-opacity">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Долг по кредитке (₽)</label>
+                <input id="cardDebt" type="number" min="0" step="1000" value="150000" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-semibold text-slate-900 transition">
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Ставка по кредитке (% год.)</label>
+                <input id="cardRate" type="number" min="0" max="100" step="0.5" value="39" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-semibold text-slate-900 transition">
+              </div>
+            </div>
+
+            <!-- Выбор режима погашения кредитки -->
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1.5">Как сравнивать погашение кредитки?</label>
+              <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+                <button type="button" data-card-mode="term" class="card-mode-btn py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm cursor-pointer">
+                  За срок нового кредита
+                </button>
+                <button type="button" data-card-mode="fixed" class="card-mode-btn py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 cursor-pointer">
+                  Фиксированный платёж
+                </button>
+              </div>
+            </div>
+
+            <!-- Поле фиксированного платежа (скрыто, если режим term) -->
+            <div id="cardFixedPaymentWrap" class="hidden">
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-medium text-slate-600">Ваш ежемесячный платёж (₽)</label>
+                <span id="cardMinHint" class="text-[11px] text-slate-400"></span>
+              </div>
+              <input id="cardMonthlyPayment" type="number" min="0" step="500" value="8000" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-semibold text-slate-900 transition">
+              <p id="cardPaymentWarning" class="hidden mt-1.5 text-xs text-red-600 font-medium"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. Параметры нового кредита -->
+        <section class="card p-5 sm:p-6">
+          <div class="mb-4">
+            <h2 class="text-base font-bold text-slate-900">3. Новое рефинансирование</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Условия нового единого кредита (например, в ВТБ)</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Новая ставка (% годовых)</label>
+              <input id="newRate" type="number" min="0" max="100" step="0.1" value="21" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-base font-bold text-blue-700 transition">
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-medium text-slate-600">Срок (мес.)</label>
+                <span id="newTermYearsHint" class="text-xs font-medium text-blue-600">3 года</span>
+              </div>
+              <input id="newTermMonths" type="number" min="1" max="360" step="1" value="36" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-base font-bold text-slate-900 transition">
+            </div>
+          </div>
+
+          <!-- Ползунок быстрого выбора срока -->
+          <div class="mt-3">
+            <input id="newTermSlider" type="range" min="6" max="84" step="6" value="36" class="w-full accent-blue-600 cursor-pointer">
+            <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+              <span>6 мес</span>
+              <span>2 года</span>
+              <span>3 года</span>
+              <span>5 лет</span>
+              <span>7 лет</span>
+            </div>
+          </div>
+
+          <!-- Страховка / платная услуга -->
+          <div class="mt-5 pt-4 border-t border-slate-100">
+            <label class="block text-xs font-medium text-slate-700 mb-1.5">Страховка / услуга снижения ставки (₽)</label>
+            <input id="insuranceCost" type="number" min="0" step="1000" value="0" placeholder="0" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none text-sm font-semibold text-slate-900 transition">
+            <label class="mt-2.5 flex items-center gap-2 cursor-pointer select-none">
+              <input id="insuranceInLoan" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500">
+              <span class="text-xs text-slate-600">Включить в тело нового кредита (на неё тоже начисляются проценты)</span>
+            </label>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Правая колонка: Итоговая аналитика и график (7/12 на десктопе) -->
+      <div class="lg:col-span-6 xl:col-span-7 space-y-6 lg:sticky lg:top-24">
+
+        <!-- Главный вердикт -->
+        <div id="verdictCard" class="rounded-2xl p-5 sm:p-6 border transition-all bg-emerald-50 border-emerald-200">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide mb-2" id="verdictBadge">
+                Рефинансирование выгодно
+              </div>
+              <h3 id="verdictTitle" class="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+                Экономия 0 ₽
+              </h3>
+              <p id="verdictSubtitle" class="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                Заполните параметры кредитов слева, чтобы увидеть точный расчёт.
+              </p>
+            </div>
+          </div>
+          <!-- Предупреждение про растягивание срока -->
+          <div id="termWarningBox" class="hidden mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs leading-relaxed flex items-start gap-2">
+            <svg class="w-4 h-4 shrink-0 mt-0.5 text-amber-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/>
+            </svg>
+            <span id="termWarningText"></span>
+          </div>
+        </div>
+
+        <!-- Карточки сравнения (сетка 2x2) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Общая сумма долга -->
+          <div class="card p-4 sm:p-5">
+            <p class="text-xs font-medium text-slate-500">Общая сумма долга</p>
+            <p id="statTotalDebt" class="text-xl sm:text-2xl font-bold text-slate-900 mt-1">0 ₽</p>
+            <p id="statNewPrincipalHint" class="text-xs text-slate-400 mt-1">Новый кредит: 0 ₽</p>
+          </div>
+
+          <!-- Ставка -->
+          <div class="card p-4 sm:p-5">
+            <p class="text-xs font-medium text-slate-500">Средневзвешенная ставка</p>
+            <div class="flex items-baseline gap-2 mt-1">
+              <span id="statOldRate" class="text-xl sm:text-2xl font-bold text-slate-900">0%</span>
+              <span class="text-slate-400 text-sm">→</span>
+              <span id="statNewRate" class="text-xl sm:text-2xl font-bold text-blue-600">0%</span>
+            </div>
+            <p id="statRateDiff" class="text-xs font-medium mt-1 text-slate-500">Разница: 0 п. п.</p>
+          </div>
+
+          <!-- Ежемесячный платёж -->
+          <div class="card p-4 sm:p-5">
+            <p class="text-xs font-medium text-slate-500">Ежемесячный платёж</p>
+            <div class="flex items-baseline gap-2 mt-1 flex-wrap">
+              <span id="statOldMonthly" class="text-lg sm:text-xl font-semibold text-slate-400 line-through decoration-slate-300">0 ₽</span>
+              <span id="statNewMonthly" class="text-xl sm:text-2xl font-bold text-slate-900">0 ₽</span>
+            </div>
+            <p id="statMonthlyDiff" class="text-xs font-semibold mt-1 text-emerald-600">Разница: 0 ₽/мес</p>
+          </div>
+
+          <!-- Переплата по процентам -->
+          <div class="card p-4 sm:p-5">
+            <p class="text-xs font-medium text-slate-500">Общая переплата (проценты + услуги)</p>
+            <div class="flex items-baseline gap-2 mt-1 flex-wrap">
+              <span id="statOldOverpay" class="text-lg sm:text-xl font-semibold text-slate-400 line-through decoration-slate-300">0 ₽</span>
+              <span id="statNewOverpay" class="text-xl sm:text-2xl font-bold text-slate-900">0 ₽</span>
+            </div>
+            <p id="statOverpayDetail" class="text-xs text-slate-400 mt-1">Из них услуга/страховка: 0 ₽</p>
+          </div>
+        </div>
+
+        <!-- График снижения остатка долга -->
+        <section class="card p-5 sm:p-6">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900">График снижения общего долга</h3>
+              <p class="text-xs text-slate-500">Как уменьшается сумма всех обязательств по месяцам</p>
+            </div>
+            <div class="flex items-center gap-4 text-xs font-medium">
+              <span class="inline-flex items-center gap-1.5 text-slate-600">
+                <span class="w-3 h-0.5 bg-rose-500 inline-block rounded"></span> Сейчас
+              </span>
+              <span class="inline-flex items-center gap-1.5 text-slate-600">
+                <span class="w-3 h-0.5 bg-blue-600 inline-block rounded"></span> Рефинансирование
+              </span>
+            </div>
+          </div>
+          <div class="chart-container">
+            <canvas id="debtChart"></canvas>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Футер -->
+  <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400">
+    Расчёты выполняются по стандартной формуле аннуитетных платежей и носят информационный характер. Перед подписанием договора проверяйте полную стоимость кредита (ПСК).
+  </footer>
+
+  <script>
+    // ==============================
+    // Начальное состояние (пример)
+    // ==============================
+    const DEFAULT_LOANS = [
+      { id: 1, name: 'Кредит 1 (Сбербанк)', amount: 300000, rate: 24, months: 24 },
+      { id: 2, name: 'Кредит 2 (Сбербанк)', amount: 150000, rate: 29, months: 18 }
+    ];
+
+    let state = {
+      loans: JSON.parse(JSON.stringify(DEFAULT_LOANS)),
+      nextId: 3,
+      cardMode: 'term' // 'term' | 'fixed'
+    };
+
+    let debtChart = null;
+
+    // Форматирование денег (₽)
+    const fmtMoney = (val) => {
+      const rounded = Math.round(val || 0);
+      return rounded.toLocaleString('ru-RU') + ' ₽';
+    };
+
+    // Склонение слова "год / года / лет"
+    function formatYearsHint(months) {
+      const m = parseInt(months, 10) || 0;
+      if (m <= 0) return '0 мес.';
+      const years = Math.floor(m / 12);
+      const rem = m % 12;
+      const yWord = (n) => {
+        const last = n % 10;
+        const last2 = n % 100;
+        if (last2 >= 11 && last2 <= 14) return 'лет';
+        if (last === 1) return 'год';
+        if (last >= 2 && last <= 4) return 'года';
+        return 'лет';
+      };
+      if (years === 0) return `${rem} мес.`;
+      if (rem === 0) return `${years} ${yWord(years)}`;
+      return `${years} ${yWord(years)} ${rem} мес.`;
+    }
+
+    // Расчёт аннуитетного платежа
+    function calcAnnuityPayment(principal, annualRate, months) {
+      if (principal <= 0 || months <= 0) return 0;
+      if (annualRate <= 0) return principal / months;
+      const r = annualRate / 100 / 12;
+      return principal * (r / (1 - Math.pow(1 + r, -months)));
+    }
+
+    // Расчёт графика остатка по аннуитетному кредиту
+    function simulateAnnuityLoan(principal, annualRate, months) {
+      const balances = [principal];
+      if (principal <= 0 || months <= 0) {
+        return { payment: 0, totalInterest: 0, totalPaid: 0, balances: [0] };
+      }
+      const payment = calcAnnuityPayment(principal, annualRate, months);
+      const r = annualRate / 100 / 12;
+      let balance = principal;
+      let totalInterest = 0;
+
+      for (let m = 1; m <= months; m++) {
+        const interest = balance * r;
+        const principalPart = payment - interest;
+        totalInterest += interest;
+        balance = Math.max(0, balance - principalPart);
+        balances.push(balance);
+      }
+      return {
+        payment,
+        totalInterest,
+        totalPaid: principal + totalInterest,
+        balances
+      };
+    }
+
+    // Расчёт кредитки с фиксированным ежемесячным платежом
+    function simulateFixedPaymentCard(principal, annualRate, monthlyPayment) {
+      if (principal <= 0) {
+        return { payment: 0, totalInterest: 0, months: 0, balances: [0], isInsufficient: false };
+      }
+      const r = annualRate / 100 / 12;
+      const minInterestFirstMonth = principal * r;
+      if (monthlyPayment <= minInterestFirstMonth + 1) {
+        // Платёж не покрывает даже проценты
+        return {
+          payment: monthlyPayment,
+          totalInterest: Infinity,
+          months: 360,
+          balances: Array(361).fill(principal),
+          isInsufficient: true,
+          minRequired: Math.ceil(minInterestFirstMonth + 100)
+        };
+      }
+
+      const balances = [principal];
+      let balance = principal;
+      let totalInterest = 0;
+      let m = 0;
+      const maxMonths = 360;
+
+      while (balance > 0.01 && m < maxMonths) {
+        m++;
+        const interest = balance * r;
+        let pay = monthlyPayment;
+        if (balance + interest < pay) {
+          pay = balance + interest;
+        }
+        totalInterest += interest;
+        balance = Math.max(0, balance + interest - pay);
+        balances.push(balance);
+      }
+
+      return {
+        payment: monthlyPayment,
+        totalInterest,
+        months: m,
+        balances,
+        isInsufficient: false
+      };
+    }
+
+    // ==============================
+    // Рендер списка кредитов
+    // ==============================
+    function renderLoansList() {
+      const container = document.getElementById('loansList');
+      const countBadge = document.getElementById('loansCountBadge');
+      countBadge.textContent = `${state.loans.length} шт.`;
+
+      if (state.loans.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-6 px-4 rounded-xl bg-slate-50 border border-dashed border-slate-200 text-xs text-slate-500">
+            Нет добавленных кредитов. Нажмите «+ Добавить кредит» ниже.
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.loans.map((loan) => `
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 transition hover:border-slate-300" data-loan-id="${loan.id}">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <input type="text" value="${loan.name.replace(/"/g, '&quot;')}" data-field="name" data-id="${loan.id}"
+              class="loan-input bg-transparent font-semibold text-sm text-slate-800 outline-none border-b border-transparent focus:border-blue-400 w-full mr-2"
+              placeholder="Название кредита">
+            <button type="button" data-remove-id="${loan.id}" title="Удалить кредит"
+              class="remove-loan-btn p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition cursor-pointer shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+              </svg>
+            </button>
+          </div>
+          <div class="grid grid-cols-3 gap-2">
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Остаток (₽)</label>
+              <input type="number" min="0" step="5000" value="${loan.amount}" data-field="amount" data-id="${loan.id}"
+                class="loan-input w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 outline-none text-xs sm:text-sm font-semibold text-slate-900">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1">Ставка (%)</label>
+              <input type="number" min="0" max="100" step="0.5" value="${loan.rate}" data-field="rate" data-id="${loan.id}"
+                class="loan-input w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 outline-none text-xs sm:text-sm font-semibold text-slate-900">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-slate-500 mb-1" title="Оставшийся срок в месяцах">Срок (мес.)</label>
+              <input type="number" min="1" max="360" step="1" value="${loan.months}" data-field="months" data-id="${loan.id}"
+                class="loan-input w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white focus:border-blue-500 outline-none text-xs sm:text-sm font-semibold text-slate-900">
+            </div>
+          </div>
+          <div class="mt-1.5 text-right text-[11px] text-slate-400">
+            Осталось: <span class="font-medium text-slate-500" data-term-hint="${loan.id}">${formatYearsHint(loan.months)}</span>
+          </div>
+        </div>
+      `).join('');
+
+      // Привязка обработчиков ввода
+      container.querySelectorAll('.loan-input').forEach((input) => {
+        input.addEventListener('input', (e) => {
+          const id = Number(e.target.dataset.id);
+          const field = e.target.dataset.field;
+          const loan = state.loans.find(l => l.id === id);
+          if (!loan) return;
+          if (field === 'name') {
+            loan.name = e.target.value;
+          } else {
+            loan[field] = Math.max(0, parseFloat(e.target.value) || 0);
+            if (field === 'months') {
+              const hintEl = container.querySelector(`[data-term-hint="${id}"]`);
+              if (hintEl) hintEl.textContent = formatYearsHint(loan.months);
+            }
+          }
+          calculateAndRender();
+        });
+      });
+
+      // Привязка удаления
+      container.querySelectorAll('.remove-loan-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          const id = Number(e.currentTarget.dataset.removeId);
+          state.loans = state.loans.filter(l => l.id !== id);
+          renderLoansList();
+          calculateAndRender();
+        });
+      });
+    }
+
+    // ==============================
+    // Главный пересчёт и обновление UI
+    // ==============================
+    function calculateAndRender() {
+      // Параметры кредитки
+      const cardEnabled = document.getElementById('cardEnabled').checked;
+      const cardDebt = cardEnabled ? Math.max(0, parseFloat(document.getElementById('cardDebt').value) || 0) : 0;
+      const cardRate = cardEnabled ? Math.max(0, parseFloat(document.getElementById('cardRate').value) || 0) : 0;
+      const cardMonthlyInput = Math.max(0, parseFloat(document.getElementById('cardMonthlyPayment').value) || 0);
+
+      // Параметры нового кредита
+      const newRate = Math.max(0, parseFloat(document.getElementById('newRate').value) || 0);
+      const newTermMonths = Math.max(1, parseInt(document.getElementById('newTermMonths').value, 10) || 1);
+      const insuranceCost = Math.max(0, parseFloat(document.getElementById('insuranceCost').value) || 0);
+      const insuranceInLoan = document.getElementById('insuranceInLoan').checked;
+
+      // Обновляем подсказку срока
+      document.getElementById('newTermYearsHint').textContent = formatYearsHint(newTermMonths);
+
+      // 1. Расчёт текущих кредитов
+      let totalDebt = 0;
+      let weightedRateSum = 0;
+      let oldMonthlyTotal = 0;
+      let oldOverpayTotal = 0;
+      let maxOldMonths = 0;
+      const oldSchedules = [];
+
+      state.loans.forEach((loan) => {
+        const amt = Math.max(0, loan.amount || 0);
+        const rt = Math.max(0, loan.rate || 0);
+        const mo = Math.max(1, loan.months || 1);
+        if (amt > 0) {
+          const sim = simulateAnnuityLoan(amt, rt, mo);
+          totalDebt += amt;
+          weightedRateSum += amt * rt;
+          oldMonthlyTotal += sim.payment;
+          oldOverpayTotal += sim.totalInterest;
+          maxOldMonths = Math.max(maxOldMonths, mo);
+          oldSchedules.push(sim.balances);
+        }
+      });
+
+      // 2. Расчёт кредитки
+      const cardWarningEl = document.getElementById('cardPaymentWarning');
+      const cardMinHint = document.getElementById('cardMinHint');
+      cardWarningEl.classList.add('hidden');
+      let cardSimInsufficient = false;
+
+      if (cardEnabled && cardDebt > 0) {
+        totalDebt += cardDebt;
+        weightedRateSum += cardDebt * cardRate;
+
+        const minMonthly = Math.ceil((cardDebt * (cardRate / 100 / 12)) + 100);
+        cardMinHint.textContent = `Проценты/мес: ~${fmtMoney(cardDebt * (cardRate / 100 / 12))}`;
+
+        if (state.cardMode === 'term') {
+          const simCard = simulateAnnuityLoan(cardDebt, cardRate, newTermMonths);
+          oldMonthlyTotal += simCard.payment;
+          oldOverpayTotal += simCard.totalInterest;
+          maxOldMonths = Math.max(maxOldMonths, newTermMonths);
+          oldSchedules.push(simCard.balances);
+        } else {
+          const simCard = simulateFixedPaymentCard(cardDebt, cardRate, cardMonthlyInput);
+          if (simCard.isInsufficient) {
+            cardSimInsufficient = true;
+            cardWarningEl.textContent = `Платёж слишком мал: не покрывает проценты. Нужно минимум ${fmtMoney(minMonthly)}/мес.`;
+            cardWarningEl.classList.remove('hidden');
+          } else {
+            oldMonthlyTotal += simCard.payment;
+            oldOverpayTotal += simCard.totalInterest;
+            maxOldMonths = Math.max(maxOldMonths, simCard.months);
+            oldSchedules.push(simCard.balances);
+          }
+        }
+      }
+
+      const avgOldRate = totalDebt > 0 ? weightedRateSum / totalDebt : 0;
+
+      // 3. Расчёт нового кредита
+      const newPrincipal = insuranceInLoan ? totalDebt + insuranceCost : totalDebt;
+      const newSim = simulateAnnuityLoan(newPrincipal, newRate, newTermMonths);
+      // Общая переплата при рефинансировании = проценты по новому кредиту + стоимость страховки/услуги (если оплачена сразу ИЛИ включена в тело)
+      const newTotalOverpay = newSim.totalInterest + insuranceCost;
+
+      // 4. Обновление карточек сравнения
+      document.getElementById('statTotalDebt').textContent = fmtMoney(totalDebt);
+      document.getElementById('statNewPrincipalHint').textContent = insuranceInLoan && insuranceCost > 0
+        ? `Тело нового кредита: ${fmtMoney(newPrincipal)} (с услугой)`
+        : `Тело нового кредита: ${fmtMoney(newPrincipal)}`;
+
+      document.getElementById('statOldRate').textContent = `${avgOldRate.toFixed(1)}%`;
+      document.getElementById('statNewRate').textContent = `${newRate.toFixed(1)}%`;
+      const rateDiff = avgOldRate - newRate;
+      const rateDiffEl = document.getElementById('statRateDiff');
+      if (rateDiff > 0.05) {
+        rateDiffEl.textContent = `Ниже на ${rateDiff.toFixed(1)} п. п.`;
+        rateDiffEl.className = 'text-xs font-semibold mt-1 text-emerald-600';
+      } else if (rateDiff < -0.05) {
+        rateDiffEl.textContent = `Выше на ${Math.abs(rateDiff).toFixed(1)} п. п.`;
+        rateDiffEl.className = 'text-xs font-semibold mt-1 text-rose-600';
+      } else {
+        rateDiffEl.textContent = `Ставки равны`;
+        rateDiffEl.className = 'text-xs font-medium mt-1 text-slate-500';
+      }
+
+      document.getElementById('statOldMonthly').textContent = fmtMoney(oldMonthlyTotal);
+      document.getElementById('statNewMonthly').textContent = fmtMoney(newSim.payment);
+      const monthlyDiff = oldMonthlyTotal - newSim.payment;
+      const monthlyDiffEl = document.getElementById('statMonthlyDiff');
+      if (monthlyDiff >= 0) {
+        monthlyDiffEl.textContent = `Меньше на ${fmtMoney(monthlyDiff)}/мес`;
+        monthlyDiffEl.className = 'text-xs font-semibold mt-1 text-emerald-600';
+      } else {
+        monthlyDiffEl.textContent = `Больше на ${fmtMoney(Math.abs(monthlyDiff))}/мес`;
+        monthlyDiffEl.className = 'text-xs font-semibold mt-1 text-rose-600';
+      }
+
+      document.getElementById('statOldOverpay').textContent = cardSimInsufficient ? '∞' : fmtMoney(oldOverpayTotal);
+      document.getElementById('statNewOverpay').textContent = fmtMoney(newTotalOverpay);
+      document.getElementById('statOverpayDetail').textContent = `Из них услуга/страховка: ${fmtMoney(insuranceCost)}`;
+
+      // 5. Обновление вердикта
+      const verdictCard = document.getElementById('verdictCard');
+      const verdictBadge = document.getElementById('verdictBadge');
+      const verdictTitle = document.getElementById('verdictTitle');
+      const verdictSubtitle = document.getElementById('verdictSubtitle');
+      const termWarningBox = document.getElementById('termWarningBox');
+      const termWarningText = document.getElementById('termWarningText');
+
+      termWarningBox.classList.add('hidden');
+
+      if (totalDebt <= 0) {
+        verdictCard.className = 'rounded-2xl p-5 sm:p-6 border bg-slate-50 border-slate-200';
+        verdictBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide mb-2 bg-slate-200 text-slate-700';
+        verdictBadge.textContent = 'Нет данных';
+        verdictTitle.textContent = 'Добавьте долги для расчёта';
+        verdictSubtitle.textContent = 'Укажите хотя бы один кредит или включите кредитную карту.';
+      } else if (cardSimInsufficient) {
+        verdictCard.className = 'rounded-2xl p-5 sm:p-6 border bg-amber-50 border-amber-200';
+        verdictBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide mb-2 bg-amber-200 text-amber-900';
+        verdictBadge.textContent = 'Уточните платёж';
+        verdictTitle.textContent = 'Кредитка не погашается';
+        verdictSubtitle.textContent = 'При текущем фиксированном платеже долг по кредитке растёт или не уменьшается. Увеличьте платёж или переключитесь на режим «За срок нового кредита».';
+      } else {
+        const profit = oldOverpayTotal - newTotalOverpay;
+        if (profit > 0) {
+          verdictCard.className = 'rounded-2xl p-5 sm:p-6 border bg-emerald-50 border-emerald-200';
+          verdictBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide mb-2 bg-emerald-200 text-emerald-900';
+          verdictBadge.textContent = 'Рефинансирование выгодно';
+          verdictTitle.textContent = `Экономия ${fmtMoney(profit)}`;
+          verdictSubtitle.textContent = monthlyDiff >= 0
+            ? `Итоговая переплата снизится на ${fmtMoney(profit)}, а ежемесячный платёж уменьшится на ${fmtMoney(monthlyDiff)}.`
+            : `Итоговая переплата снизится на ${fmtMoney(profit)}, но ежемесячный платёж вырастет на ${fmtMoney(Math.abs(monthlyDiff))} из-за более короткого срока.`;
+        } else {
+          verdictCard.className = 'rounded-2xl p-5 sm:p-6 border bg-rose-50 border-rose-200';
+          verdictBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wide mb-2 bg-rose-200 text-rose-900';
+          verdictBadge.textContent = 'Рефинансирование невыгодно';
+          verdictTitle.textContent = `Переплата больше на ${fmtMoney(Math.abs(profit))}`;
+          verdictSubtitle.textContent = monthlyDiff > 0
+            ? `Ежемесячный платёж станет комфортнее на ${fmtMoney(monthlyDiff)}, но из-за увеличения срока или стоимости услуг общая переплата вырастет.`
+            : `Новый кредит обойдётся дороже и по переплате, и по ежемесячному платежу.`;
+
+          if (newTermMonths > maxOldMonths && rateDiff > 0) {
+            termWarningBox.classList.remove('hidden');
+            termWarningText.textContent = `Ставка в новом банке ниже на ${rateDiff.toFixed(1)} п. п., но срок рефинансирования (${newTermMonths} мес.) длиннее ваших текущих кредитов (${maxOldMonths} мес.). Попробуйте уменьшить срок нового кредита до ${maxOldMonths} мес., чтобы увидеть реальную экономию.`;
+          }
+        }
+      }
+
+      // 6. Построение данных для графика
+      const maxMonthsChart = Math.max(maxOldMonths, newTermMonths, 12);
+      const labels = [];
+      const oldSeries = [];
+      const newSeries = [];
+
+      for (let m = 0; m <= maxMonthsChart; m++) {
+        labels.push(m === 0 ? 'Сейчас' : `${m} мес`);
+        // Суммируем остатки по всем текущим кредитам на месяц m
+        let oldSum = 0;
+        oldSchedules.forEach(arr => {
+          oldSum += (m < arr.length) ? arr[m] : 0;
+        });
+        oldSeries.push(Math.round(oldSum));
+
+        const newVal = (m < newSim.balances.length) ? newSim.balances[m] : 0;
+        newSeries.push(Math.round(newVal));
+      }
+
+      updateChart(labels, oldSeries, newSeries);
+    }
+
+    // ==============================
+    // Инициализация / обновление Chart.js
+    // ==============================
+    function updateChart(labels, oldSeries, newSeries) {
+      const ctx = document.getElementById('debtChart').getContext('2d');
+      if (debtChart) {
+        debtChart.data.labels = labels;
+        debtChart.data.datasets[0].data = oldSeries;
+        debtChart.data.datasets[1].data = newSeries;
+        debtChart.update('none');
+        return;
+      }
+
+      debtChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            {
+              label: 'Текущие долги',
+              data: oldSeries,
+              borderColor: '#f43f5e',
+              backgroundColor: 'rgba(244, 63, 94, 0.08)',
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: true,
+              pointRadius: 0,
+              pointHoverRadius: 5,
+            },
+            {
+              label: 'Рефинансирование',
+              data: newSeries,
+              borderColor: '#2563eb',
+              backgroundColor: 'rgba(37, 99, 235, 0.1)',
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: true,
+              pointRadius: 0,
+              pointHoverRadius: 5,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: {
+            mode: 'index',
+            intersect: false,
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0f172a',
+              titleFont: { family: 'Inter', size: 12 },
+              bodyFont: { family: 'Inter', size: 12, weight: 'bold' },
+              padding: 10,
+              cornerRadius: 10,
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}: ${fmtMoney(ctx.parsed.y)}`
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                maxTicksLimit: 8,
+                font: { family: 'Inter', size: 11 },
+                color: '#64748b'
+              }
+            },
+            y: {
+              beginAtZero: true,
+              grid: { color: '#f1f5f9' },
+              ticks: {
+                font: { family: 'Inter', size: 11 },
+                color: '#64748b',
+                callback: (val) => {
+                  if (val >= 1000000) return (val / 1000000).toFixed(1) + ' млн ₽';
+                  if (val >= 1000) return Math.round(val / 1000) + ' тыс ₽';
+                  return val + ' ₽';
+                }
+              }
+            }
+          }
+        }
+      });
+    }
+
+    // ==============================
+    // Привязка событий интерфейса
+    // ==============================
+    document.getElementById('addLoanBtn').addEventListener('click', () => {
+      state.loans.push({
+        id: state.nextId++,
+        name: `Кредит ${state.loans.length + 1}`,
+        amount: 100000,
+        rate: 25,
+        months: 24
+      });
+      renderLoansList();
+      calculateAndRender();
+    });
+
+    document.getElementById('cardEnabled').addEventListener('change', (e) => {
+      const fields = document.getElementById('cardFields');
+      if (e.target.checked) {
+        fields.classList.remove('opacity-40', 'pointer-events-none');
+      } else {
+        fields.classList.add('opacity-40', 'pointer-events-none');
+      }
+      calculateAndRender();
+    });
+
+    document.querySelectorAll('.card-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        const mode = e.currentTarget.dataset.cardMode;
+        state.cardMode = mode;
+        document.querySelectorAll('.card-mode-btn').forEach(b => {
+          b.className = 'card-mode-btn py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 cursor-pointer';
+        });
+        e.currentTarget.className = 'card-mode-btn py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm cursor-pointer';
+
+        const wrap = document.getElementById('cardFixedPaymentWrap');
+        if (mode === 'fixed') wrap.classList.remove('hidden');
+        else wrap.classList.add('hidden');
+        calculateAndRender();
+      });
+    });
+
+    // Синхронизация срока (поле ввода + ползунок)
+    const termInput = document.getElementById('newTermMonths');
+    const termSlider = document.getElementById('newTermSlider');
+    termInput.addEventListener('input', () => {
+      const v = Math.min(84, Math.max(6, parseInt(termInput.value, 10) || 6));
+      termSlider.value = v;
+      calculateAndRender();
+    });
+    termSlider.addEventListener('input', () => {
+      termInput.value = termSlider.value;
+      calculateAndRender();
+    });
+
+    // Остальные поля
+    ['cardDebt', 'cardRate', 'cardMonthlyPayment', 'newRate', 'insuranceCost', 'insuranceInLoan'].forEach(id => {
+      document.getElementById(id).addEventListener('input', calculateAndRender);
+      document.getElementById(id).addEventListener('change', calculateAndRender);
+    });
+
+    // Кнопка сброса примера
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      state.loans = JSON.parse(JSON.stringify(DEFAULT_LOANS));
+      state.nextId = 3;
+      state.cardMode = 'term';
+
+      document.getElementById('cardEnabled').checked = true;
+      document.getElementById('cardFields').classList.remove('opacity-40', 'pointer-events-none');
+      document.getElementById('cardDebt').value = 150000;
+      document.getElementById('cardRate').value = 39;
+      document.getElementById('cardMonthlyPayment').value = 8000;
+      document.getElementById('cardFixedPaymentWrap').classList.add('hidden');
+      document.querySelectorAll('.card-mode-btn').forEach(b => {
+        if (b.dataset.cardMode === 'term') {
+          b.className = 'card-mode-btn py-2 px-2 rounded-lg text-xs font-semibold transition-all bg-white text-slate-900 shadow-sm cursor-pointer';
+        } else {
+          b.className = 'card-mode-btn py-2 px-2 rounded-lg text-xs font-semibold transition-all text-slate-600 hover:text-slate-900 cursor-pointer';
+        }
+      });
+
+      document.getElementById('newRate').value = 21;
+      document.getElementById('newTermMonths').value = 36;
+      document.getElementById('newTermSlider').value = 36;
+      document.getElementById('insuranceCost').value = 0;
+      document.getElementById('insuranceInLoan').checked = true;
+
+      renderLoansList();
+      calculateAndRender();
+    });
+
+    // Первый запуск
+    renderLoansList();
+    calculateAndRender();
+  </script>
+</body>
+</html>
